@@ -1,0 +1,22 @@
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    MAC-CHAINED DELTANET FORWARD PASS                         │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│   k_t, v_t, β_t, W_{t-1}  →  Fast-Weight Update  →  W_t                     │
+│                                      │                                       │
+│                                      ▼                                       │
+│                            MAC-and-Verify Block                              │
+│                            τ_t = MAC_K(k_t, v_t, β_t, W_{t-1}, W_t)         │
+│                            If invalid → Halt + Attest + Quarantine           │
+│                            Else → Chain H_t = H(H_{t-1} || τ_t)             │
+│                                      │                                       │
+│                                      ▼                                       │
+│   q_t ──────────────────────────────► y_t = W_t φ(q_t)                      │
+│                                                                              │
+│  KEY SECURITY PROPERTIES:                                                    │
+│  1. Every update is authenticated before use                                │
+│  2. Hash chain provides tamper evidence across sequence                     │
+│  3. Key K stored in TEE-protected memory                                    │
+│  4. Halt-and-attest on failure prevents silent corruption                   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘

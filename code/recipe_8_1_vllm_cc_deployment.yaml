@@ -1,0 +1,30 @@
+# Recipe 8.1 / 11.1 — vLLM Confidential Computing Deployment (excerpt)
+# Full Kubernetes manifests appear in the monograph Chapters 8 and 11.
+# Requires TDX-capable nodes and NVIDIA H100/H200 in CC mode.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-worker
+  namespace: llm-confidential
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm
+    spec:
+      nodeSelector:
+        node.kubernetes.io/tdx: "true"
+      initContainers:
+        - name: weight-decryptor
+          image: vllm-cc-init:v1.0
+          # Attestation + decrypt to tmpfs (TDX-protected)
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.4.0
+          env:
+            - name: NVIDIA_CONFIDENTIAL_COMPUTE_MODE
+              value: "on"

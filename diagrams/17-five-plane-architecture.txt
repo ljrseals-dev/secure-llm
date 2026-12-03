@@ -1,0 +1,27 @@
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    FIVE-PLANE REFERENCE ARCHITECTURE                         │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  PLANE 1: ARTIFACT                                                           │
+│  Training → LoREnc → Safetensors → Merkle Anchor → Signed Release            │
+│                                                                              │
+│  PLANE 2: COMPUTE                                                            │
+│  Attest (TDX) → Key Release → Decrypt (AES-GCM) → TEE-GPU Inference → Encrypted Egress │
+│                                                                              │
+│  PLANE 3: RUNTIME INTEGRITY                                                  │
+│  Fast-Weight Update → MAC Chain → Integrity Verify → Halt & Attest on Fail   │
+│                                                                              │
+│  PLANE 4: TELEMETRY                                                          │
+│  Layer 1 Infra → Layer 2 Behaviour → Layer 3 Security → Quality Gate         │
+│                                                                              │
+│  PLANE 5: RESPONSE                                                           │
+│  SIEM Ingest → Auto-Contain → Forensic Capture → Incident Response           │
+│                                                                              │
+│  DATA FLOWS:                                                                 │
+│  • Plane 1 → Plane 2: Encrypted, signed artifacts                           │
+│  • Plane 2 → Plane 3: Decrypted weights in TEE                              │
+│  • Plane 3 → Plane 4: Integrity flags, timing                               │
+│  • Plane 4 → Plane 5: Alerts, events                                        │
+│  • Plane 5 → Plane 2: Containment commands (halt, quarantine)               │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
