@@ -24,6 +24,10 @@ followed by a rolling hash chain. Integrity failures trigger halt-and-attest.
 
 **Theorem 11.1** — The architecture satisfies five security invariants (artifact integrity, computational confidentiality, runtime integrity, telemetry completeness, response containment). Planes are composed so that failure of any single plane does not compromise the others.
 
+## Where the code and diagrams are
+
+Recipes 10.1, 11.1, 12.1 · Diagrams 15, 16, 17, 18.
+
 ## Chapter 12 · Open Problems
 
 - **12.1** Compositional security proof of MAC chaining under adaptive adversaries.

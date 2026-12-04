@@ -1,0 +1,22 @@
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│                           TELEMETRY-DRIVEN INCIDENT-RESPONSE LOOP                            │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│         +--------> 1. EMIT  (4.1 collector, 6.1 schema, 9.1 gauges)                          │
+│         |                  |                                                                 │
+│         |                  v                                                                 │
+│         |          2. GATE  quality gate drops implausible / untimestamped samples           │
+│         |                  |                                                                 │
+│         |                  v                                                                 │
+│         |          3. DETECT  alert rules (weight_hash_verified==0, integrity<1, anomalies)  │
+│         |                  |                                                                 │
+│         |                  v                                                                 │
+│         |          4. CONTAIN  halt + attest, drop readiness, quarantine weights             │
+│         |                  |                                                                 │
+│         |                  v                                                                 │
+│         |          5. CAPTURE  audit-log hash chain + forensic snapshot (no raw prompts)     │
+│         |                  |                                                                 │
+│         |                  v                                                                 │
+│         +---------- 6. REMEDIATE  re-verify artifact, rotate keys, bump epoch, redeploy      │
+│                                                                                              │
+│ Invariant: every detection signal is traceable to a specific artifact hash or runtime state. │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘

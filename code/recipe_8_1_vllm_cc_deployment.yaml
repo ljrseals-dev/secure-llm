@@ -1,6 +1,136 @@
-# Recipe 8.1 / 11.1 — vLLM Confidential Computing Deployment (excerpt)
-# Full Kubernetes manifests appear in the monograph Chapters 8 and 11.
-# Requires TDX-capable nodes and NVIDIA H100/H200 in CC mode.
+# Recipe 8.1 — vLLM in a Confidential-Computing Cluster (Intel TDX + NVIDIA GPU CC)
+#
+# What this manifest enforces:
+#   * pod scheduled onto a TDX-capable RuntimeClass / node pool (placeholders marked REPLACE)
+#   * weights live encrypted on a PVC; an attestation-gated init container decrypts them into a
+#     memory-backed (tmpfs) emptyDir that exists only inside the trusted pod
+#   * vLLM binds 127.0.0.1 ONLY; the sole way in is the mTLS gateway sidecar on :8443
+#   * default-deny NetworkPolicy; no service-account token; read-only root filesystem; non-root
+#
+# What it does NOT do (cluster / operator responsibilities, not expressed in YAML):
+#   * enable TDX on the hosts or put the H100/H200 into confidential-computing mode (host driver /
+#     nvidia-smi conf-compute). NVIDIA_CONFIDENTIAL_COMPUTE_MODE below is only an assertion that the
+#     init container checks; it does not switch anything on.
+#   * run the attestation service, the key-release policy engine, or provision the PVC and Secrets
+#     (gateway-tls, weight-key-release-token) referenced here.
+# Not validated against a live cluster or an Envoy binary; run `kubectl apply --dry-run=server`
+# and your own admission policies first. Pin images by digest in production.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-confidential
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vllm-worker
+  namespace: llm-confidential
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: attestation-policy
+  namespace: llm-confidential
+data:
+  policy.json: |
+    {
+      "attestation_url": "https://attestation.example.internal/v1/verify",
+      "require": {"tdx": true, "gpu_cc_mode": "on", "debug_disabled": true},
+      "allowed_measurements": ["REPLACE-WITH-TDX-MRTD-HEX"],
+      "weight_manifest": "/encrypted/model.safetensors.enc",
+      "min_epoch": 1
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-envoy
+  namespace: llm-confidential
+data:
+  envoy.yaml: |
+    static_resources:
+      listeners:
+        - name: ingress
+          address: {socket_address: {address: 0.0.0.0, port_value: 8443}}
+          filter_chains:
+            - transport_socket:
+                name: envoy.transport_sockets.tls
+                typed_config:
+                  "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+                  require_client_certificate: true
+                  common_tls_context:
+                    tls_params: {tls_minimum_protocol_version: TLSv1_3}
+                    tls_certificates:
+                      - certificate_chain: {filename: /etc/tls/tls.crt}
+                        private_key: {filename: /etc/tls/tls.key}
+                    validation_context:
+                      trusted_ca: {filename: /etc/tls/ca.crt}
+              filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: ingress_http
+                    route_config:
+                      virtual_hosts:
+                        - name: vllm
+                          domains: ["*"]
+                          routes:
+                            - match: {prefix: "/v1/"}
+                              route: {cluster: vllm_local, timeout: 300s}
+                    http_filters:
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+      clusters:
+        - name: vllm_local
+          type: STATIC
+          load_assignment:
+            cluster_name: vllm_local
+            endpoints:
+              - lb_endpoints:
+                  - endpoint: {address: {socket_address: {address: 127.0.0.1, port_value: 8000}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: llm-confidential
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vllm-worker-allow
+  namespace: llm-confidential
+spec:
+  podSelector:
+    matchLabels: {app: vllm}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {role: api-gateway}
+      ports:
+        - {protocol: TCP, port: 8443}
+  egress:
+    - to:                       # attestation service only
+        - podSelector:
+            matchLabels: {app: attestation-service}
+      ports:
+        - {protocol: TCP, port: 443}
+    - to:                       # DNS
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -9,22 +139,99 @@ metadata:
 spec:
   replicas: 2
   selector:
-    matchLabels:
-      app: vllm
+    matchLabels: {app: vllm}
   template:
     metadata:
-      labels:
-        app: vllm
+      labels: {app: vllm}
     spec:
+      runtimeClassName: kata-qemu-tdx            # REPLACE: your TDX-capable RuntimeClass
+      serviceAccountName: vllm-worker
+      automountServiceAccountToken: false
+      hostNetwork: false
       nodeSelector:
-        node.kubernetes.io/tdx: "true"
+        node.kubernetes.io/tdx: "true"           # REPLACE: your TDX node-pool label
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       initContainers:
         - name: weight-decryptor
-          image: vllm-cc-init:v1.0
-          # Attestation + decrypt to tmpfs (TDX-protected)
+          image: vllm-cc-init:v1.0               # REPLACE: your attestation-aware init image
+          args: ["--policy", "/policy/policy.json", "--encrypted", "/encrypted", "--out", "/models/plain",
+                 "--status", "/run/secure/weights_verified"]
+          env:
+            - name: NVIDIA_CONFIDENTIAL_COMPUTE_MODE   # assertion checked by the init image, not a switch
+              value: "on"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: policy, mountPath: /policy, readOnly: true}
+            - {name: encrypted-weights, mountPath: /encrypted, readOnly: true}
+            - {name: model-plain, mountPath: /models/plain}
+            - {name: run-secure, mountPath: /run/secure}
+            - {name: tmp, mountPath: /tmp}
       containers:
         - name: vllm
-          image: vllm/vllm-openai:v0.4.0
+          image: vllm/vllm-openai:v0.4.0         # REPLACE: pin your validated version/digest
+          command: ["python3", "-m", "vllm.entrypoints.openai.api_server"]
+          args: ["--host", "127.0.0.1", "--port", "8000", "--model", "/models/plain"]
           env:
-            - name: NVIDIA_CONFIDENTIAL_COMPUTE_MODE
-              value: "on"
+            - {name: NVIDIA_CONFIDENTIAL_COMPUTE_MODE, value: "on"}
+            - {name: HOME, value: /tmp}
+            - {name: HF_HUB_OFFLINE, value: "1"}
+          resources:
+            limits: {nvidia.com/gpu: 1}
+          readinessProbe:                        # exec: the kubelet cannot reach a loopback-only listener
+            exec:
+              command: ["python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+            periodSeconds: 10
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: model-plain, mountPath: /models/plain, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+        - name: tls-gateway
+          image: envoyproxy/envoy:v1.31.0        # REPLACE: pin by digest
+          args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+          ports:
+            - {name: https, containerPort: 8443}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: envoy-config, mountPath: /etc/envoy, readOnly: true}
+            - {name: gateway-tls, mountPath: /etc/tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: policy
+          configMap: {name: attestation-policy}
+        - name: envoy-config
+          configMap: {name: gateway-envoy}
+        - name: gateway-tls
+          secret: {secretName: gateway-tls}      # provisioned out of band: tls.crt, tls.key, ca.crt
+        - name: encrypted-weights
+          persistentVolumeClaim: {claimName: encrypted-weights, readOnly: true}   # provisioned out of band
+        - name: model-plain
+          emptyDir: {medium: Memory, sizeLimit: 80Gi}    # plaintext exists only in TDX-protected RAM
+        - name: run-secure
+          emptyDir: {medium: Memory, sizeLimit: 8Mi}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+  namespace: llm-confidential
+spec:
+  selector: {app: vllm}
+  ports:
+    - {name: https, port: 8443, targetPort: https}

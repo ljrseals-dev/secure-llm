@@ -1,0 +1,179 @@
+# Recipe 11.1 — End-to-End Five-Plane Deployment (Kubernetes)
+#
+# Apply AFTER recipe_8_1_vllm_cc_deployment.yaml (namespace, ServiceAccount, NetworkPolicies,
+# attestation-policy and gateway-envoy ConfigMaps, Service). This file REPLACES the 8.1 Deployment
+# of the same name with the full five-plane pod:
+#
+#   Plane 1 artifact          init container verifies the signed manifest + weight hashes
+#   Plane 2 compute           TDX RuntimeClass, attested key release, tmpfs plaintext (see 8.1)
+#   Plane 3 runtime integrity fast-weight guard (Recipe 10.1) enabled in the engine via FWG_* env;
+#                             it writes /run/secure/fwg_status.json
+#   Plane 4 telemetry         `telemetry-sidecar` (Recipes 4.1 + 9.1): line-protocol controller on
+#                             127.0.0.1:9109, /metrics on :9100, three-layer schema validation
+#   Plane 5 response          SIEM adapter in the same sidecar (RFC 5424) + PrometheusRule below;
+#                             containment = readiness gate drops, pod removed from the Service
+#
+# The pod only becomes Ready after the smoke test (recipe_11_1_smoke_test.py) has written
+# /run/secure/ready. Images below are placeholders you must build: the sidecar image is described
+# by assets/Dockerfile.sidecar; the engine image must call FastWeightGuard around the fast-weight
+# update (the "patch into the forward pass" step is engine-specific and is not expressed in YAML).
+# Not validated against a live cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: five-plane-config
+  namespace: llm-confidential
+data:
+  FWG_ENABLED: "1"
+  FWG_CHECK_FRACTION: "0.95"        # f >= 0.9 recommended for high-security deployments
+  FWG_ON_FAILURE: "raise"           # halt-and-attest
+  SIEM_HOST: "siem.example.internal"
+  SIEM_PORT: "6514"
+  SIEM_PROTO: "tcp"
+  TELEMETRY_LISTEN: "127.0.0.1:9109"
+  METRICS_LISTEN: "0.0.0.0:9100"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-worker
+  namespace: llm-confidential
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: vllm}
+  template:
+    metadata:
+      labels: {app: vllm}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      runtimeClassName: kata-qemu-tdx            # REPLACE
+      serviceAccountName: vllm-worker
+      automountServiceAccountToken: false
+      hostNetwork: false
+      nodeSelector:
+        node.kubernetes.io/tdx: "true"           # REPLACE
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: weight-decryptor                  # planes 1 + 2
+          image: vllm-cc-init:v1.0                # REPLACE
+          args: ["--policy", "/policy/policy.json", "--encrypted", "/encrypted", "--out", "/models/plain",
+                 "--status", "/run/secure/weights_verified"]
+          env:
+            - {name: NVIDIA_CONFIDENTIAL_COMPUTE_MODE, value: "on"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: policy, mountPath: /policy, readOnly: true}
+            - {name: encrypted-weights, mountPath: /encrypted, readOnly: true}
+            - {name: model-plain, mountPath: /models/plain}
+            - {name: run-secure, mountPath: /run/secure}
+            - {name: tmp, mountPath: /tmp}
+      containers:
+        - name: vllm                              # plane 3 lives inside the engine
+          image: vllm/vllm-openai:v0.4.0          # REPLACE: engine image that wraps the fast-weight update in FastWeightGuard
+          command: ["python3", "-m", "vllm.entrypoints.openai.api_server"]
+          args: ["--host", "127.0.0.1", "--port", "8000", "--model", "/models/plain"]
+          envFrom:
+            - configMapRef: {name: five-plane-config}
+          env:
+            - {name: NVIDIA_CONFIDENTIAL_COMPUTE_MODE, value: "on"}
+            - {name: HOME, value: /tmp}
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - {name: FWG_STATUS_FILE, value: /run/secure/fwg_status.json}
+            - name: FWG_KEY_FILE                  # 32+ byte MAC key released by attestation, tmpfs only
+              value: /run/secure/fwg.key
+          resources:
+            limits: {nvidia.com/gpu: 1}
+          readinessProbe:                         # Ready only after the smoke test passed AND the engine is up
+            exec:
+              command: ["sh", "-c", "test -f /run/secure/ready && python3 -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+            periodSeconds: 10
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: model-plain, mountPath: /models/plain, readOnly: true}
+            - {name: run-secure, mountPath: /run/secure}
+            - {name: tmp, mountPath: /tmp}
+        - name: telemetry-sidecar                 # planes 4 + 5 (recipes 4.1, 9.1, 11.1 sidecar)
+          image: registry.example.internal/llm/telemetry-sidecar:1.0   # REPLACE: build from assets/Dockerfile.sidecar
+          envFrom:
+            - configMapRef: {name: five-plane-config}
+          env:
+            - {name: STATUS_DIR, value: /run/secure}
+            - {name: REPLICA_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+          ports:
+            - {name: metrics, containerPort: 9100}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          readinessProbe:
+            tcpSocket: {port: 9100}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: run-secure, mountPath: /run/secure}
+            - {name: tmp, mountPath: /tmp}
+        - name: tls-gateway
+          image: envoyproxy/envoy:v1.31.0         # REPLACE
+          args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+          ports:
+            - {name: https, containerPort: 8443}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: envoy-config, mountPath: /etc/envoy, readOnly: true}
+            - {name: gateway-tls, mountPath: /etc/tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: policy
+          configMap: {name: attestation-policy}
+        - name: envoy-config
+          configMap: {name: gateway-envoy}
+        - name: gateway-tls
+          secret: {secretName: gateway-tls}
+        - name: encrypted-weights
+          persistentVolumeClaim: {claimName: encrypted-weights, readOnly: true}
+        - name: model-plain
+          emptyDir: {medium: Memory, sizeLimit: 80Gi}
+        - name: run-secure
+          emptyDir: {medium: Memory, sizeLimit: 8Mi}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 1Gi}
+---
+# Plane 5 alert rules (requires the Prometheus Operator CRDs). Mirrors AlertEvaluator in Recipe 9.1.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: llm-security-alerts
+  namespace: llm-confidential
+spec:
+  groups:
+    - name: llm-security
+      rules:
+        - alert: WeightHashVerificationFailed
+          expr: vllm:weight_hash_verified == 0
+          for: 0m
+          labels: {severity: critical}
+          annotations: {summary: "Loaded weights do not match the pinned hash"}
+        - alert: FastWeightIntegrityFailed
+          expr: vllm:fast_weight_integrity < 1
+          for: 0m
+          labels: {severity: critical}
+          annotations: {summary: "Fast-weight MAC chain failed verification"}

@@ -1,0 +1,31 @@
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│                        ATTACK SUCCESS VS INTEGRITY-CHECK RATE                        │
+├──────────────────────────────────────────────────────────────────────────────────────┤
+│ P(attack escapes) = (1 - f)^m   for an adversary tampering with m distinct windows   │
+│ (measured by Recipe 12.1: empirical escape rates match this curve within CI)         │
+│                                                                                      │
+│ 1.00 |81                                                                             │
+│ 0.93 | 4211                                                                          │
+│ 0.87 |   2 11                                                                        │
+│ 0.80 | 84 22 111                                                                     │
+│ 0.73 |   4  2   111                                                                  │
+│ 0.67 |  8 4  22    111                                                               │
+│ 0.60 |     4   22     11                                                             │
+│ 0.53 |   8  4    22     111                                                          │
+│ 0.47 |    8  4     22      111                                                       │
+│ 0.40 |        44     22       11                                                     │
+│ 0.33 |     8    4      22       111                                                  │
+│ 0.27 |      8    44      222       111                                               │
+│ 0.20 |       88    44       222       111                                            │
+│ 0.13 |         88    444       2222      11                                          │
+│ 0.07 |           8888   444444     22222   111                                       │
+│ 0.00 |               888888888888888888888888888                                     │
+│      +------------------------------------------                                     │
+│       0.0         0.25         0.5         0.75       1.0                            │
+│       check fraction f (share of update windows covered)                             │
+│                                                                                      │
+│ Curves labelled by m. m = 1 is linear: checking a fraction f removes f of the attack │
+│ surface (Theorem 10.2). Multi-window attacks are caught far sooner, but a single     │
+│ tampered window still escapes with probability 1 - f, hence the f >= 0.9 guidance.   │
+│ The check schedule is keyed, so the adversary cannot aim at unchecked windows.       │
+└──────────────────────────────────────────────────────────────────────────────────────┘

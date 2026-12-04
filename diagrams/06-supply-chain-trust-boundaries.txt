@@ -1,0 +1,19 @@
+┌─────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                               MODEL SUPPLY CHAIN: TRUST BOUNDARIES                              │
+├─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│   [Training]  --->  [Registry]  --->  [Mirror / CDN]  --->  [Deploy pipeline]  --->  [Worker]   │
+│       |                 |                  |                      |                      |      │
+│    B0 author         B1 publish         B2 transit            B3 admission           B4 runtime │
+│                                                                                                 │
+│ B0  author boundary     LoREnc spectral protection, safetensors serialisation, build manifest   │
+│ B1  publish boundary    manifest signed (Ed25519 / OpenSSF model signing); Merkle root over     │
+│                         shards; epoch incremented (anti-rollback)                               │
+│ B2  transit boundary    untrusted. AES-256-GCM + HKDF; ciphertext hash pinned in the manifest   │
+│ B3  admission boundary  Recipe 3.1 audit: format sniffing, hash pin, header/metadata checks;    │
+│                         signature + epoch verified BEFORE any decrypt                           │
+│ B4  runtime boundary    attested key release into TDX memory; plaintext only in tmpfs inside    │
+│                         the TEE; fast-weight MAC chain protects the runtime state               │
+│                                                                                                 │
+│ Rule: nothing crosses a boundary on trust. Each hop re-verifies what the previous hop claims,   │
+│ and a failed check at any boundary stops the pipeline (no 'warn and continue').                 │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘

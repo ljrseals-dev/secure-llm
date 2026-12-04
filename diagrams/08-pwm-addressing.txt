@@ -1,0 +1,19 @@
+┌──────────────────────────────────────────────────────────────────────────────────────────┐
+│                       PULSE-WIDTH-MODULATED ADDRESSING (schematic)                       │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│ One wire pair carries both addressing and data. The controller selects a station by the  │
+│ WIDTH of the select pulse; each slave measures it and answers only if it matches.        │
+│ (Widths below are illustrative units, not the original hardware's timings.)              │
+│                                                                                          │
+│ select pulse for station 1 (width 1 unit):   ___|‾|_____________________________         │
+│ select pulse for station 2 (width 2 units):  ___|‾‾|____________________________         │
+│ select pulse for station 3 (width 3 units):  ___|‾‾‾|___________________________         │
+│                                                                                          │
+│                     |<- select ->|<- guard ->|<-------- reply window -------->|          │
+│ controller drives:   ‾‾‾‾‾‾‾‾‾‾‾‾                                                        │
+│ station 2 drives:                             ‾‾|__|‾‾|_|‾‾|____|‾‾|_|‾‾       (data)    │
+│                                                                                          │
+│ Modern analogue: the worker id in the line-protocol `source` tag. The lesson is economy: │
+│ addressing, data and clock share one channel, so there is exactly one thing to secure,   │
+│ rate-limit and audit.                                                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────┘

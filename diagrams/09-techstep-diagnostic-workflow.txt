@@ -1,0 +1,17 @@
+┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+│                           TECHSTEP DIAGNOSTIC WORKFLOW (sequence)                           │
+├─────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Technician        TechStep (ROM tool)     Target Mac port         Diagnostic ROM            │
+│     |                    |                  (ADB/serial/SCSI)           |                   │
+│     |-- select test ---->|                        |                     |                   │
+│     |                    |-- open session ------->|                     |                   │
+│     |                    |                        |-- run routine ----->|                   │
+│     |                    |                        |<---- result --------|                   │
+│     |                    |<--- status/bytes ------|                     |                   │
+│     |<--- pass/fail -----|                        |                     |                   │
+│                                                                                             │
+│ Trust properties: tool sold only to authorised service providers (identity), fixed ROM      │
+│ routines (no arbitrary code), physical connection (no network exposure).                    │
+│ LLM analogue (Recipe 5.1): client cert CN = technician identity, fixed command allow-list = │
+│ ROM routines, mTLS over a private network = the physical port, audit log = service record.  │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘

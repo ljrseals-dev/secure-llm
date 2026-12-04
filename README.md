@@ -17,7 +17,7 @@ This repository contains the complete research monograph *Secure LLM Engineering
 - Heterogeneous TEE-GPU architectures (Intel TDX + NVIDIA Confidential Computing)
 - Runtime integrity for fast-weight / attention state via MAC chaining
 - Five-plane reference architecture for secure, telemetry-instrumented LLM serving
-- 11 complete, runnable Python recipes
+- 12 recipes (Python self-tests, Kubernetes and Compose manifests); see execution-notes.md for exactly what was and was not run
 - ASCII engineering diagrams and deployment manifests
 
 ## Repository Structure
@@ -39,11 +39,15 @@ secure-llm-engineering/
 │   ├── recipe_3_1_artifact_auditor.py
 │   ├── recipe_4_1_telemetry_collector.py
 │   ├── recipe_5_1_secure_diagnostic_agent.py
+│   ├── recipe_6_1_token_telemetry_schema.py
 │   ├── recipe_7_1_safetensors_encryption.py
 │   ├── recipe_8_1_vllm_cc_deployment.yaml
 │   ├── recipe_9_1_vllm_security_metrics.py
 │   ├── recipe_10_1_integrity_checked_deltanet.py
-│   └── recipe_11_1_end_to_end_manifest.yaml
+│   ├── recipe_11_1_end_to_end_manifest.yaml
+│   ├── recipe_11_1_sidecar.py
+│   ├── recipe_11_1_smoke_test.py
+│   └── recipe_12_1_integrity_benchmark.py
 ├── diagrams/
 │   ├── 01-fwp-linear-transformer-correspondence.txt
 │   ├── 02-deltanet-signal-flow.txt
@@ -67,8 +71,20 @@ secure-llm-engineering/
 │   ├── coding-log.md
 │   └── execution-notes.md
 └── assets/
-    └── (supporting scripts and manifests)
+    ├── token_telemetry.schema.json
+    ├── make_diagrams.py
+    ├── validate_repo.py
+    ├── run_selftests.sh
+    ├── Dockerfile.sidecar
+    └── docker-compose.dev.yaml
 ```
+
+## Verify the repository
+
+```bash
+bash assets/run_selftests.sh     # every recipe self-test + repo validation
+```
+Torch-dependent code (Recipe 1.1 and the `FastWeightGuard` layer of 10.1) is skipped automatically when torch is not installed.
 
 ## Quick Start
 
@@ -87,10 +103,14 @@ secure-llm-engineering/
 | Recipe | Purpose |
 |--------|---------|
 | 3.1 | Model artifact security audit (reject pickle, verify hashes) |
+| 5.1 | mTLS read-only diagnostic agent, hash-chained audit log |
+| 6.1 | Token-level telemetry schema, privacy-preserving emitter |
+| 9.1 | Metrics + RFC 5424 SIEM adapter + alert rules |
 | 7.1 | AES-256-GCM + HKDF encryption for safetensors with anti-rollback |
 | 8.1 | vLLM confidential-computing Kubernetes deployment (TDX + GPU CC) |
 | 10.1 | Integrity-checked DeltaNet with BLAKE3/HMAC MAC chaining |
-| 11.1 | End-to-end five-plane deployment manifest + smoke tests |
+| 11.1 | End-to-end five-plane manifest, sidecar, readiness smoke test |
+| 12.1 | Fast-weight integrity overhead / attack-success benchmark harness |
 
 ## Key Theoretical Results
 

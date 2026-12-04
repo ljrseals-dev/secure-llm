@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/schemas/token-telemetry-1.json",
+  "title": "TokenTelemetryRecord",
+  "description": "One record per inference request. Contains no prompt text: only a keyed hash.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_id", "ts_unix_ns", "prompt_hmac", "token_count",
+               "logprob_divergence_mean", "routing_entropy_bits_mean", "fast_weight_integrity",
+               "model_artifact_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "minimum": 1, "maximum": 1},
+    "request_id": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$"},
+    "ts_unix_ns": {"type": "integer", "minimum": 0},
+    "prompt_hmac": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "token_count": {"type": "integer", "minimum": 0},
+    "logprob_divergence_mean": {"type": "number", "minimum": 0},
+    "logprob_divergence_max": {"type": "number", "minimum": 0},
+    "routing_entropy_bits_mean": {"type": "number", "minimum": 0},
+    "fast_weight_integrity": {"type": "boolean"},
+    "model_artifact_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+  }
+}

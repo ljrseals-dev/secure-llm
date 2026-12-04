@@ -1,0 +1,24 @@
+┌─────────────────────────────────────────────────────────────────────────────────────────┐
+│                           APPLE II TELEMETRY VS LLM TELEMETRY                           │
+├─────────────────────────────────────────────────────────────────────────────────────────┤
+│ 1988 BIOTELEMETRY (Apple II)                    MODERN LLM SERVING                      │
+│                                                                                         │
+│   remote receivers (x3)                           inference workers (xN)                │
+│         |  single twisted pair                          |  one line-protocol socket     │
+│         v                                               v                               │
+│   slave boards  (PWM-addressed)                   in-process collector (Recipe 4.1)     │
+│         |                                               |                               │
+│         v                                               v                               │
+│   Apple II controller card                        controller receiver / metrics agent   │
+│    - validates data quality                        - re-validates quality (QualityGate) │
+│    - real-time clock stamps                        - nanosecond timestamps, skew checks │
+│         |                                               |                               │
+│         v                                               v                               │
+│   floppy disk archive                             time-series store + SIEM (Recipe 9.1) │
+│         |                                               |                               │
+│         v                                               v                               │
+│   field-modifiable BASIC/assembly                 JSON gate rules reloaded at runtime   │
+│                                                                                         │
+│ Principles carried over: (4.1) minimal wiring, (4.2) quality gating at the source,      │
+│ (4.3) field-reprogrammable collection logic.                                            │
+└─────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,20 @@
+┌───────────────────────────────────────────────────────────────────────────────────────────────────┐
+│               vLLM CONFIDENTIAL-COMPUTING DEPLOYMENT (pod view, Recipes 8.1 / 11.1)               │
+├───────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ namespace llm-confidential        NetworkPolicy: default deny; ingress 8443 from api-gateway only │
+│                                                                                                   │
+│ +------------------------------- Pod (TDX RuntimeClass) -------------------------------+          │
+│ | init: weight-decryptor --(attest, verify manifest, decrypt)--> tmpfs /models/plain   |          │
+│ |       writes /run/secure/weights_verified                                             |         │
+│ |                                                                                       |         │
+│ | [vllm 127.0.0.1:8000] <== loopback ==> [tls-gateway :8443 mTLS, TLS1.3] <== clients   |         │
+│ |        |  FastWeightGuard writes /run/secure/fwg_status.json                          |         │
+│ |        v                                                                              |         │
+│ | [telemetry-sidecar]  controller 127.0.0.1:9109 | /metrics :9100 | RFC5424 -> SIEM     |         │
+│ |                                                                                       |         │
+│ | volumes (all memory-backed): model-plain, run-secure, tmp   root fs: read-only        |         │
+│ +---------------------------------------------------------------------------------------+         │
+│     ^ encrypted-weights PVC (ciphertext)      ^ attestation-policy ConfigMap                      │
+│                                                                                                   │
+│ Ready only when /run/secure/ready exists (smoke test passed) AND vLLM /health answers.            │
+└───────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,21 @@
+┌───────────────────────────────────────────────────────────────────────────────────────────┐
+│                     LISA LOCAL-ONLY VS HYPOTHETICAL REMOTE DIAGNOSTICS                    │
+├───────────────────────────────────────────────────────────────────────────────────────────┤
+│ LISA (as built)                               HYPOTHETICAL REMOTE PATH                    │
+│                                                                                           │
+│   power-on self test (hardware)                  power-on self test                       │
+│         |                                              |                                  │
+│         v                                              v                                  │
+│   diagnostic floppy, physically inserted         remote diagnostic channel                │
+│         |                                              |                                  │
+│         |                         ===== trust boundary the Lisa refused to cross =====    │
+│         v                                              v                                  │
+│   technician reads the screen on site            technician reads results from afar       │
+│                                                                                           │
+│   attack surface:   physical access only         + network, credentials, protocol parsing │
+│   serviceability:   carry-in / on-site           + fast, no travel                        │
+│   responsiveness:   slow                         + fast                                   │
+│                                                                                           │
+│ Theorem 5.1: responsiveness, attack surface and serviceability cannot all be maximised.   │
+│ Choosing remote means shrinking the channel: narrow, authenticated, audited (Recipe 5.1). │
+└───────────────────────────────────────────────────────────────────────────────────────────┘

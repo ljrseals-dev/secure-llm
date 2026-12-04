@@ -1,0 +1,21 @@
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                     TEE-GPU PARTITIONING                                     │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│ +------------- TRUSTED DOMAIN (Intel TDX guest) -------------+     +--- GPU (CC mode) ---+   │
+│ |  attestation client        key-release token                |     |                     |  │
+│ |  decryption key (never leaves the domain)                   |     |  bulk matmul        |  │
+│ |  privacy-critical tensors: attention-head projections, FFN  | <=> |  kernels on         |  │
+│ |  fast-weight state + MAC key (Recipe 10.1)                  |     |  encrypted buffers  |  │
+│ |  plaintext weights in tmpfs (encrypted guest RAM)           |     |                     |  │
+│ +--------------------------------------------------------------+     +---------------------+ │
+│           ^                                      encrypted PCIe transfers (bounce buffers)   │
+│           | attested key release                                                             │
+│ +--------------------+        +-----------------------------+                                │
+│ | attestation service|        | object store: AES-256-GCM    |                               │
+│ | (verifies TDX+GPU) |        | weights (ciphertext only)    |                               │
+│ +--------------------+        +-----------------------------+                                │
+│                                                                                              │
+│ Guarantee (Theorem 8.1): confidentiality + integrity of weights and data DURING computation  │
+│ against host OS, hypervisor and operator. Residual risk: side channels through shared GPU    │
+│ resources and observable MoE routing / timing (Open Problem 12.2) are out of scope.          │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘

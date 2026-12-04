@@ -1,0 +1,19 @@
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│               MoE CONFIGURATION NOMOGRAM (synthetic parameters, Recipe 2.1)                │
+├────────────────────────────────────────────────────────────────────────────────────────────┤
+│ MoE configuration nomogram  (fitted G*=8.0, S*=0.125; invariant in N and C)                │
+│ Rows: total params N.  Columns: compute budget C (FLOPs).  Cell: rho*=Na/N  (pred. loss)   │
+│ rho* = 1.000 means the optimum sits on the boundary: a dense model is best at that (N, C). │
+│                                                                                            │
+│         N |          C=1e+21 |          C=1e+22 |          C=1e+23 |          C=1e+24      │
+│ ----------------------------------------------------------------------------------------   │
+│     1e+09 |    0.776 (2.388) |    1.000 (2.251) |    1.000 (2.177) |    1.000 (2.139)      │
+│     3e+09 |    0.377 (2.347) |    0.593 (2.192) |    0.806 (2.102) |    0.970 (2.051)      │
+│     1e+10 |    0.173 (2.329) |    0.295 (2.153) |    0.426 (2.048) |    0.536 (1.988)      │
+│     3e+10 |    0.085 (2.338) |    0.157 (2.139) |    0.243 (2.018) |    0.323 (1.948)      │
+│     1e+11 |    0.040 (2.374) |    0.080 (2.147) |    0.134 (2.005) |    0.191 (1.921)      │
+│                                                                                            │
+│ How to read: pick your total parameter count N (row) and compute budget C (column);        │
+│ the cell gives the activation ratio rho = Na/N to train at. Use G*, S* from the header.    │
+│ Regenerate with fitted parameters from YOUR sweep: render_nomogram_text(theta).            │
+└────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,31 @@
+# Recipe 11.1 — local DEVELOPMENT stack (no TEE, no GPU CC). It exercises planes 3-5 end to end:
+# the sidecar receives telemetry, exposes /metrics, forwards alerts, and the smoke test gates
+# readiness. There is no confidential computing here: do not use for anything real.
+#   docker compose -f assets/docker-compose.dev.yaml up --build
+services:
+  smoke-test:
+    build: {context: .., dockerfile: assets/Dockerfile.sidecar}
+    command: ["python", "code/recipe_11_1_smoke_test.py", "--dev", "--ready-file", "/run/secure/ready"]
+    volumes: ["run-secure:/run/secure"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+  telemetry-sidecar:
+    build: {context: .., dockerfile: assets/Dockerfile.sidecar}
+    command: ["python", "code/recipe_11_1_sidecar.py"]
+    depends_on:
+      smoke-test: {condition: service_completed_successfully}
+    environment:
+      STATUS_DIR: /run/secure
+      TELEMETRY_LISTEN: 0.0.0.0:9109
+      METRICS_LISTEN: 0.0.0.0:9100
+      REPLICA_NAME: dev-0
+    ports: ["127.0.0.1:9100:9100"]
+    volumes: ["run-secure:/run/secure"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+volumes:
+  run-secure: {}

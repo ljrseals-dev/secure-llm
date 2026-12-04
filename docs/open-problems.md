@@ -16,3 +16,10 @@
 
 **Problem.** What is the information-theoretic minimum telemetry required to detect behavioural backdoors without retaining prompt content?
 
+## 12.4 Scaling-Law-Aware Security
+
+**Problem.** Does the MoE sparsity trend (activation ratio N_a/N falling as N grows) change the optimal placement of integrity checks and TEE boundaries?
+
+**Conjecture.** Sparser models shrink the per-token fast-weight and expert working set, so a fixed check fraction \(f\) covers proportionally more of the live state, but routing becomes a larger share of the observable side channel.
+
+**Experimental design.** Run Recipe 12.1 across model sizes and routing configurations, adding a routing-leakage probe (Problem 12.2).

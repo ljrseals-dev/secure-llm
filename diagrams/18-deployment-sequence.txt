@@ -1,0 +1,23 @@
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│                       DEPLOYMENT SEQUENCE: REGISTRY -> FIRST INFERENCE                       │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Registry   Init container   Attestation svc   TDX pod / vLLM     Sidecar        Client       │
+│    |             |                  |                 |                |             |       │
+│    |<-- fetch signed manifest -------|                 |                |             |      │
+│    |-- manifest + ciphertext ->|     |                 |                |             |      │
+│    |             |-- verify signature, epoch >= stored, ciphertext hash ----|           |    │
+│    |             |-- quote (TDX + GPU CC) ->|          |                |             |      │
+│    |             |<-- key-release token ----|          |                |             |      │
+│    |             |-- derive key (HKDF), AES-GCM decrypt into tmpfs ------|             |     │
+│    |             |-- verify plaintext hash; write weights_verified ----->|             |     │
+│    |             |                  |   vLLM starts on 127.0.0.1         |             |     │
+│    |             |                  |                 |-- fwg_status ---->|            |     │
+│    |             |                  |                 |  smoke test: planes 1-5 pass   |     │
+│    |             |                  |                 |  ready file written            |     │
+│    |             |                  |                 |<--- readiness --|              |     │
+│    |             |                  |                 |<============== mTLS request ====|    │
+│    |             |                  |                 |-- MAC-chained forward; telemetry ->| │
+│    |             |                  |                 |========== response ============>|    │
+│                                                                                              │
+│ Every arrow into the pod is preceded by a verification; a failure at any step aborts.        │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘

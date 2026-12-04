@@ -1,0 +1,25 @@
+┌─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                         ATTACK TREE: EXFILTRATE MODEL WEIGHTS OR CREDENTIALS                        │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ GOAL: exfiltrate weights or credentials                       (OR of three branches)                │
+│ |                                                                                                   │
+│ +-- A. Load-time code execution                                 control: Recipe 3.1, 7.1            │
+│ |     +-- A1 pickle / torch .pt checkpoint with __reduce__ payload   -> reject pickle formats       │
+│ |     +-- A2 safetensors header abuse (bad offsets, huge header)     -> strict header audit         │
+│ |     +-- A3 GGUF chat_template Jinja injection                      -> metadata scan, sandbox      │
+│ |     +-- A4 tampered artifact swapped in registry / mirror          -> pinned hash + signature     │
+│ |                                                                                                   │
+│ +-- B. Behavioural backdoor                                     control: Ch. 6, 9, Recipe 6.1       │
+│ |     +-- B1 trigger phrase leaks system prompt / credentials        -> log-prob divergence         │
+│ |     +-- B2 tool-call abuse after trigger                           -> tool allow-list + audit     │
+│ |     +-- B3 covert channel in routing / timing                      -> routing-entropy alerts      │
+│ |                                                                                                   │
+│ +-- C. Platform / runtime                                       control: Ch. 8, 10, Recipe 5.1      │
+│       +-- C1 inference-server CVE (RCE, SSRF)                        -> loopback bind, mTLS gateway │
+│       +-- C2 read GPU/host memory for fast-weight state              -> TEE, MAC-chained state      │
+│       +-- C3 hypervisor / cloud operator reads plaintext             -> TDX + GPU CC, attested keys │
+│       +-- C4 rollback to vulnerable weights                          -> anti-rollback epoch         │
+│                                                                                                     │
+│ Leaf order is not likelihood. Every leaf names the control that cuts it; a leaf with no             │
+│ control is an open risk and belongs in docs/open-problems.md.                                       │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -18,12 +18,20 @@
 7. **Recipe 10.1** — Integrity-checked DeltaNet (depends on 1.1)
 8. **Recipes 8.1 / 11.1** — Kubernetes manifests (require real cluster)
 
+## What was actually run (authoring sandbox)
+
+Python 3.12 with numpy, scipy, cryptography, PyYAML; NO torch, blake3, GPU, Kubernetes or Envoy.
+Passed: self-tests of 2.1, 3.1, 4.1, 5.1, 6.1, 9.1, 10.1 (numpy core), 11.1 sidecar + smoke test, 12.1; manifests parse and satisfy the structural checks in `assets/validate_repo.py`.
+NOT run: Recipe 1.1, the `FastWeightGuard` torch layer, the Kubernetes/Envoy manifests against a cluster, anything needing TDX / GPU CC.
+
 ## Known Limitations of Illustrative Code
 
 - Recipe 1.1 equivalence test deliberately notes the difference introduced by the error-correction term.
-- Recipe 3.1 GGUF inspection is a simplified static scan; production should use the official `gguf` package.
+- Recipe 3.1 is a bounded static triage parser; a clean audit is evidence, not proof. Use the official `gguf` package in production.
+- Recipe 5.1 ships only a software attestation stand-in; it refuses to start without hardware-rooted evidence unless told otherwise.
+- Recipe 2.1 fits an illustrative parametrisation on synthetic data, not the published 450-run results.
 - Recipe 8.1 / 11.1 assume attestation service and encrypted weight PVC already exist.
-- MAC computation in Recipe 10.1 currently samples a prefix of the weight matrix for speed; full-matrix MACs are preferred in high-assurance settings.
+- Recipe 10.1 digests the full state by default; `sample_elems` trades coverage for speed. Unchecked windows are unprotected (detection probability ≈ f).
 
 ## Smoke-Test Checklist (Five-Plane)
 

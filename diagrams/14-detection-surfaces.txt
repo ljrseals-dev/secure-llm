@@ -1,0 +1,21 @@
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│                          DETECTION SURFACES ON THE INFERENCE SERVER                          │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│                           +----------------------------------+                               │
+│  (1) LOAD-TIME  ------->  | weight loader   hook: hash, tensor-name and format checks   |    │
+│                           |                                  |                               │
+│  (2) BEHAVIOURAL ------>  | forward pass    hook: routing entropy, log-prob divergence, |    │
+│                           |                       fast-weight MAC chain, tool calls     |    │
+│                           |                                  |                               │
+│  (3) NETWORK  -------->   | egress          hook: allow-list, DNS, connection patterns  |    │
+│                           +----------------------------------+                               │
+│                                                                                              │
+│   surface        signal                          metric / event                    recipe    │
+│   load-time      hash mismatch, unknown tensor   vllm:weight_hash_verified         3.1, 9.1  │
+│   behavioural    entropy / KL anomalies          vllm:routing_entropy_bits, KL      4.1, 6.1 │
+│   behavioural    state tampering                 vllm:fast_weight_integrity         10.1     │
+│   network        unapproved egress, DNS exfil    NetworkPolicy drops + flow logs    8.1      │
+│                                                                                              │
+│ Treat the inference server as a high-privilege process: least privilege, no shell, no        │
+│ service-account token, read-only root fs, loopback-only engine port.                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘

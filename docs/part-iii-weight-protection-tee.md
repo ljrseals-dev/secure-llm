@@ -27,3 +27,7 @@ Three surfaces:
 
 Automated containment protocol: halt → forensic capture → isolate → investigate → remediate.
 
+
+## Where the code and diagrams are
+
+Recipes 3.1, 7.1, 8.1, 9.1 · Diagrams 05, 06, 11, 12, 14.
